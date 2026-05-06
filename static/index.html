@@ -1,0 +1,485 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ID + Selfie Verification</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+  tailwind.config = {
+    theme: { extend: {
+      colors: { ink: '#0b0d10', panel: '#13161b', line: '#23272e' }
+    }}
+  }
+</script>
+</head>
+<body class="bg-ink text-slate-200 min-h-screen">
+
+<div class="max-w-5xl mx-auto px-4 py-8">
+
+  <header class="flex items-center justify-between mb-8">
+    <div>
+      <h1 class="text-2xl font-semibold tracking-tight">ID + Selfie / Video Verification</h1>
+      <p class="text-sm text-slate-400">Prototype — VLM quality gate · InsightFace match · Multi-frame liveness</p>
+    </div>
+    <div id="health" class="text-xs text-slate-400">checking…</div>
+  </header>
+
+  <div class="grid lg:grid-cols-2 gap-6">
+
+    <!-- ============ INPUT ============ -->
+    <form id="f" class="bg-panel border border-line rounded-2xl p-6 space-y-5">
+      <div>
+        <h2 class="text-sm font-semibold text-slate-300 mb-3">1. ID document</h2>
+        <label id="idDrop" class="block cursor-pointer border-2 border-dashed border-line rounded-xl p-4 hover:border-slate-500 transition">
+          <input id="idInput" name="id_image" type="file" accept="image/*" class="hidden" required>
+          <div id="idPreview" class="flex items-center justify-center h-40 text-slate-500 text-sm">
+            click or drop an image
+          </div>
+        </label>
+      </div>
+
+      <div>
+        <h2 class="text-sm font-semibold text-slate-300 mb-3">2. Capture (image or video)</h2>
+        <label id="capDrop" class="block cursor-pointer border-2 border-dashed border-line rounded-xl p-4 hover:border-slate-500 transition">
+          <input id="capInput" name="capture" type="file" accept="image/*,video/*" class="hidden" required>
+          <div id="capPreview" class="flex items-center justify-center h-40 text-slate-500 text-sm">
+            click or drop an image or video
+          </div>
+        </label>
+        <p class="mt-2 text-xs text-slate-500">Video → multi-frame liveness will be enforced.</p>
+
+        <details class="mt-3 bg-ink border border-line rounded-xl p-3">
+          <summary class="cursor-pointer text-xs text-slate-300">Use camera (capture photo or record video)</summary>
+          <div class="mt-3 space-y-3">
+            <video id="camPreview" class="w-full max-h-56 rounded border border-line bg-black hidden" autoplay playsinline muted></video>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <button type="button" id="camStart" class="text-xs px-2 py-2 rounded border border-line hover:border-slate-500">Start camera</button>
+              <button type="button" id="camShot" class="text-xs px-2 py-2 rounded border border-line hover:border-slate-500" disabled>Capture photo</button>
+              <button type="button" id="recStart" class="text-xs px-2 py-2 rounded border border-line hover:border-slate-500" disabled>Start recording</button>
+              <button type="button" id="recStop" class="text-xs px-2 py-2 rounded border border-line hover:border-slate-500" disabled>Stop recording</button>
+            </div>
+            <p id="camMsg" class="text-xs text-slate-500"></p>
+          </div>
+        </details>
+      </div>
+
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <div class="flex items-center justify-between mb-1">
+            <label class="block text-xs text-slate-400">Vision model</label>
+            <div class="flex items-center gap-2">
+              <label class="flex items-center gap-1 text-[11px] text-slate-400 cursor-pointer select-none">
+                <input id="visionOnly" type="checkbox" class="accent-emerald-500" checked>
+                vision only
+              </label>
+              <button type="button" id="refreshModels"
+                      class="text-[11px] px-2 py-1 rounded border border-line hover:border-slate-500 text-slate-400 hover:text-slate-200 transition">
+                refresh
+              </button>
+            </div>
+          </div>
+          <select name="model" id="modelSel"
+                  class="w-full bg-ink border border-line rounded-lg px-3 py-2 text-sm">
+            <option value="">(server default)</option>
+          </select>
+          <p id="modelHint" class="mt-1 text-[11px] text-slate-500"></p>
+          <input id="modelCustom" type="text" placeholder="or type model name (e.g. qwen3-vl:32b)"
+                 class="mt-2 w-full bg-ink border border-line rounded-lg px-3 py-2 text-sm"
+                 autocomplete="off">
+        </div>
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Require liveness</label>
+          <select name="require_liveness"
+                  class="w-full bg-ink border border-line rounded-lg px-3 py-2 text-sm">
+            <option value="">auto (video=yes, image=no)</option>
+            <option value="true">always</option>
+            <option value="false">never</option>
+          </select>
+        </div>
+      </div>
+
+      <button type="submit" id="submitBtn"
+              class="w-full bg-emerald-500 hover:bg-emerald-400 disabled:bg-slate-600
+                     disabled:cursor-not-allowed text-ink font-semibold rounded-lg py-3 transition">
+        Verify
+      </button>
+    </form>
+
+    <!-- ============ OUTPUT ============ -->
+    <section class="space-y-6">
+
+      <div id="resultCard" class="bg-panel border border-line rounded-2xl p-6 hidden">
+        <div class="flex items-center justify-between mb-4">
+          <span id="decisionBadge" class="px-3 py-1 rounded-full text-sm font-semibold"></span>
+          <span id="elapsed" class="text-xs text-slate-500"></span>
+        </div>
+
+        <div class="grid grid-cols-2 gap-4 mb-5">
+          <div class="bg-ink border border-line rounded-xl p-4">
+            <div class="text-xs text-slate-400 mb-1">Face similarity</div>
+            <div id="simVal" class="text-2xl font-semibold">—</div>
+            <div class="mt-2 h-1.5 bg-line rounded-full overflow-hidden">
+              <div id="simBar" class="h-full bg-emerald-500 transition-all" style="width:0%"></div>
+            </div>
+          </div>
+          <div class="bg-ink border border-line rounded-xl p-4">
+            <div class="text-xs text-slate-400 mb-1">Liveness score</div>
+            <div id="liveVal" class="text-2xl font-semibold">—</div>
+            <div class="mt-2 h-1.5 bg-line rounded-full overflow-hidden">
+              <div id="liveBar" class="h-full bg-sky-500 transition-all" style="width:0%"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="mb-4">
+          <div class="text-xs text-slate-400 mb-2">Reasons</div>
+          <ul id="reasons" class="text-sm space-y-1"></ul>
+        </div>
+
+        <details class="text-sm">
+          <summary class="cursor-pointer text-slate-400 hover:text-slate-200">Raw JSON</summary>
+          <pre id="raw" class="mt-3 bg-ink border border-line rounded-lg p-3 text-xs overflow-auto max-h-96"></pre>
+        </details>
+      </div>
+
+      <div id="busy" class="bg-panel border border-line rounded-2xl p-6 hidden">
+        <div class="flex items-center gap-3">
+          <div class="w-4 h-4 rounded-full border-2 border-slate-500 border-t-transparent animate-spin"></div>
+          <span class="text-sm text-slate-300">Processing… VLM calls can take 10–60s.</span>
+        </div>
+      </div>
+
+      <div id="error" class="bg-rose-950/40 border border-rose-800 text-rose-200 rounded-2xl p-4 text-sm hidden"></div>
+
+      <div id="placeholder" class="bg-panel border border-line rounded-2xl p-6 text-sm text-slate-500">
+        Submit the form to run a verification.
+      </div>
+    </section>
+
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+
+// API base — point at the FastAPI service on :8000.
+// Override with ?api=http://host:port in the URL if needed.
+const API_BASE = (() => {
+  const override = new URLSearchParams(location.search).get('api');
+  if (override) return override.replace(/\/$/, '');
+  const host = location.hostname || 'localhost';
+  return `${location.protocol === 'https:' ? 'https' : 'http'}://${host}:8000`;
+})();
+const api = path => API_BASE + path;
+let camStream = null;
+let mediaRecorder = null;
+let recordedChunks = [];
+
+function setCaptureFile(file) {
+  const dt = new DataTransfer();
+  dt.items.add(file);
+  $('capInput').files = dt.files;
+  $('capInput').dispatchEvent(new Event('change'));
+}
+
+function setCamMsg(msg, isError = false) {
+  const el = $('camMsg');
+  el.textContent = msg;
+  el.className = `text-xs ${isError ? 'text-rose-300' : 'text-slate-500'}`;
+}
+
+// --- file previews -----------------------------------------------------
+function bindPreview(inputId, previewId, dropId) {
+  const input = $(inputId), preview = $(previewId), drop = $(dropId);
+
+  function render(file) {
+    if (!file) return;
+    preview.innerHTML = '';
+    const url = URL.createObjectURL(file);
+    if (file.type.startsWith('video/')) {
+      const v = document.createElement('video');
+      v.src = url; v.controls = true; v.muted = true;
+      v.className = 'max-h-40 mx-auto rounded';
+      preview.appendChild(v);
+    } else {
+      const img = document.createElement('img');
+      img.src = url;
+      img.className = 'max-h-40 mx-auto rounded object-contain';
+      preview.appendChild(img);
+    }
+    const cap = document.createElement('div');
+    cap.className = 'mt-2 text-xs text-slate-500 truncate';
+    cap.textContent = `${file.name} · ${(file.size/1024/1024).toFixed(2)} MB`;
+    preview.appendChild(cap);
+  }
+
+  input.addEventListener('change', () => render(input.files[0]));
+
+  ['dragenter','dragover'].forEach(ev => drop.addEventListener(ev, e => {
+    e.preventDefault(); drop.classList.add('border-emerald-500');
+  }));
+  ['dragleave','drop'].forEach(ev => drop.addEventListener(ev, e => {
+    e.preventDefault(); drop.classList.remove('border-emerald-500');
+  }));
+  drop.addEventListener('drop', e => {
+    if (e.dataTransfer.files.length) {
+      input.files = e.dataTransfer.files;
+      render(input.files[0]);
+    }
+  });
+}
+bindPreview('idInput','idPreview','idDrop');
+bindPreview('capInput','capPreview','capDrop');
+
+// --- camera capture ----------------------------------------------------
+async function startCamera() {
+  try {
+    if (camStream) {
+      camStream.getTracks().forEach(t => t.stop());
+      camStream = null;
+    }
+    camStream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: 'user' },
+      audio: true,
+    });
+    const v = $('camPreview');
+    v.srcObject = camStream;
+    v.classList.remove('hidden');
+    $('camShot').disabled = false;
+    $('recStart').disabled = false;
+    $('recStop').disabled = true;
+    setCamMsg('Camera ready. Capture a photo or record a short video.');
+  } catch (e) {
+    setCamMsg(`Camera access failed: ${e.message || e}`, true);
+  }
+}
+
+function capturePhoto() {
+  if (!camStream) return;
+  const v = $('camPreview');
+  const canvas = document.createElement('canvas');
+  canvas.width = v.videoWidth || 1280;
+  canvas.height = v.videoHeight || 720;
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(v, 0, 0, canvas.width, canvas.height);
+  canvas.toBlob((blob) => {
+    if (!blob) {
+      setCamMsg('Could not capture photo.', true);
+      return;
+    }
+    const file = new File([blob], `capture-${Date.now()}.jpg`, { type: 'image/jpeg' });
+    setCaptureFile(file);
+    setCamMsg('Photo captured and attached as capture.');
+  }, 'image/jpeg', 0.92);
+}
+
+function startRecording() {
+  if (!camStream) return;
+  recordedChunks = [];
+  const mime = MediaRecorder.isTypeSupported('video/webm;codecs=vp9')
+    ? 'video/webm;codecs=vp9'
+    : 'video/webm';
+  mediaRecorder = new MediaRecorder(camStream, { mimeType: mime });
+  mediaRecorder.ondataavailable = (e) => {
+    if (e.data && e.data.size > 0) recordedChunks.push(e.data);
+  };
+  mediaRecorder.onstop = () => {
+    const blob = new Blob(recordedChunks, { type: mediaRecorder.mimeType || 'video/webm' });
+    const file = new File([blob], `capture-${Date.now()}.webm`, { type: 'video/webm' });
+    setCaptureFile(file);
+    setCamMsg('Video recorded and attached as capture.');
+  };
+  mediaRecorder.start();
+  $('recStart').disabled = true;
+  $('recStop').disabled = false;
+  setCamMsg('Recording... click Stop recording when done.');
+}
+
+function stopRecording() {
+  if (!mediaRecorder || mediaRecorder.state === 'inactive') return;
+  mediaRecorder.stop();
+  $('recStart').disabled = false;
+  $('recStop').disabled = true;
+}
+
+$('camStart').addEventListener('click', startCamera);
+$('camShot').addEventListener('click', capturePhoto);
+$('recStart').addEventListener('click', startRecording);
+$('recStop').addEventListener('click', stopRecording);
+
+window.addEventListener('beforeunload', () => {
+  if (camStream) camStream.getTracks().forEach(t => t.stop());
+});
+
+// --- health + model list ----------------------------------------------
+let _allModels = [];
+let _defaultModel = '';
+
+function modelLabel(m, isDefault) {
+  const sizeGb = m.size ? ` · ${(m.size / 1e9).toFixed(1)}GB` : '';
+  const tag = m.vision ? ' 👁' : '';
+  const def = isDefault ? ' (default)' : '';
+  return `${m.name}${tag}${sizeGb}${def}`;
+}
+
+function renderModelSelect() {
+  const sel = $('modelSel');
+  const visionOnly = $('visionOnly').checked;
+  const current = sel.value;
+  sel.innerHTML = '';
+
+  const serverDefault = document.createElement('option');
+  serverDefault.value = '';
+  serverDefault.textContent = `(server default: ${_defaultModel || 'unknown'})`;
+  sel.appendChild(serverDefault);
+
+  const list = visionOnly ? _allModels.filter(m => m.vision) : _allModels;
+  const vision = list.filter(m => m.vision);
+  const other = list.filter(m => !m.vision);
+
+  function addGroup(label, items) {
+    if (!items.length) return;
+    const og = document.createElement('optgroup');
+    og.label = label;
+    items.forEach(m => {
+      const o = document.createElement('option');
+      o.value = m.name;
+      o.textContent = modelLabel(m, m.name === _defaultModel);
+      og.appendChild(o);
+    });
+    sel.appendChild(og);
+  }
+  addGroup('Vision-capable', vision);
+  if (!visionOnly) addGroup('Other', other);
+
+  if (current && [...sel.querySelectorAll('option')].some(o => o.value === current)) {
+    sel.value = current;
+  } else if (_defaultModel && [...sel.querySelectorAll('option')].some(o => o.value === _defaultModel)) {
+    sel.value = _defaultModel;
+  }
+
+  const total = _allModels.length;
+  const visionCount = _allModels.filter(m => m.vision).length;
+  $('modelHint').textContent = `${visionCount} vision model${visionCount === 1 ? '' : 's'} of ${total} available`;
+}
+
+function setModels(models, defaultModel) {
+  _allModels = (models || []).map(m =>
+    typeof m === 'string' ? { name: m, vision: false, size: null } : m
+  );
+  _defaultModel = defaultModel || '';
+  renderModelSelect();
+}
+
+async function loadModels() {
+  const btn = $('refreshModels');
+  btn.disabled = true;
+  try {
+    let r = await fetch(api('/models'));
+    if (!r.ok) {
+      // Backward compatibility: older backend may not have /models yet.
+      r = await fetch(api('/health'));
+      const h = await r.json();
+      const fallback = {
+        ollama_reachable: !!h.ollama_reachable,
+        models: h.models_present || [],
+        default_model: h.default_model || '',
+        error: h.error,
+      };
+      setModels(fallback.models, fallback.default_model);
+      const statusFallback = fallback.ollama_reachable
+        ? `<span class="text-emerald-400">●</span> ollama up · ${fallback.models.length} models · default <code>${fallback.default_model}</code>`
+        : `<span class="text-rose-400">●</span> ollama unreachable: ${fallback.error || 'unknown'}`;
+      $('health').innerHTML = statusFallback;
+      return;
+    }
+    const m = await r.json();
+    setModels(m.models || [], m.default_model);
+    const status = m.ollama_reachable
+      ? `<span class="text-emerald-400">●</span> ollama up · ${(m.models || []).length} models · default <code>${m.default_model}</code>`
+      : `<span class="text-rose-400">●</span> ollama unreachable: ${m.error || 'unknown'}`;
+    $('health').innerHTML = status;
+  } catch (e) {
+    $('health').textContent = 'model list load failed (check backend and Ollama URL)';
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function loadHealth() {
+  try {
+    const r = await fetch(api('/health'));
+    const h = await r.json();
+    if (!h.insightface_ready) {
+      const msg = h.insightface_error || 'insightface not ready';
+      $('health').innerHTML += ` · <span class="text-amber-400">face init issue: ${msg}</span>`;
+    }
+  } catch (e) {
+    // no-op: model loading already surfaces backend reachability
+  }
+}
+
+$('refreshModels').addEventListener('click', loadModels);
+$('visionOnly').addEventListener('change', renderModelSelect);
+loadModels();
+loadHealth();
+
+// --- submit ------------------------------------------------------------
+function decisionStyle(d) {
+  if (d === 'APPROVE') return 'bg-emerald-500/15 text-emerald-300 border border-emerald-700';
+  if (d === 'REJECT')  return 'bg-rose-500/15 text-rose-300 border border-rose-800';
+  if (d === 'REVIEW')  return 'bg-amber-500/15 text-amber-300 border border-amber-700';
+  return 'bg-slate-700 text-slate-200';
+}
+
+$('f').addEventListener('submit', async e => {
+  e.preventDefault();
+  $('placeholder').classList.add('hidden');
+  $('resultCard').classList.add('hidden');
+  $('error').classList.add('hidden');
+  $('busy').classList.remove('hidden');
+  $('submitBtn').disabled = true;
+
+  try {
+    const fd = new FormData(e.target);
+    const customModel = $('modelCustom').value.trim();
+    if (customModel) fd.set('model', customModel);
+    if (!fd.get('model')) fd.delete('model');
+    if (!fd.get('require_liveness')) fd.delete('require_liveness');
+    const r = await fetch(api('/verify'), { method: 'POST', body: fd });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.detail || ('HTTP ' + r.status));
+
+    $('decisionBadge').textContent = j.decision;
+    $('decisionBadge').className = 'px-3 py-1 rounded-full text-sm font-semibold ' + decisionStyle(j.decision);
+    $('elapsed').textContent = j.elapsed_ms ? (j.elapsed_ms + ' ms') : '';
+
+    const sim = j.similarity, live = j.liveness_score;
+    $('simVal').textContent = sim == null ? '—' : sim.toFixed(3);
+    $('simBar').style.width = sim == null ? '0%' : Math.max(0, Math.min(1, sim)) * 100 + '%';
+    $('liveVal').textContent = live == null ? 'n/a' : live.toFixed(2);
+    $('liveBar').style.width = live == null ? '0%' : Math.max(0, Math.min(1, live)) * 100 + '%';
+
+    const ul = $('reasons'); ul.innerHTML = '';
+    (j.reasons || []).forEach(r => {
+      const li = document.createElement('li');
+      li.className = 'text-slate-300 before:content-["•"] before:mr-2 before:text-slate-500';
+      li.textContent = r;
+      ul.appendChild(li);
+    });
+    if (!j.reasons?.length) ul.innerHTML = '<li class="text-slate-500">(none)</li>';
+
+    $('raw').textContent = JSON.stringify(j, null, 2);
+    $('resultCard').classList.remove('hidden');
+  } catch (err) {
+    $('error').textContent = err.message || String(err);
+    $('error').classList.remove('hidden');
+  } finally {
+    $('busy').classList.add('hidden');
+    $('submitBtn').disabled = false;
+  }
+});
+</script>
+</body>
+</html>

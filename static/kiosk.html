@@ -1,0 +1,408 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>ID Verification</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  html, body { height: 100%; overscroll-behavior: none; -webkit-user-select: none; user-select: none; }
+  body { background: #07090c; }
+  .step-dot { width: 10px; height: 10px; border-radius: 9999px; background: #2a3140; }
+  .step-dot.active { background: #34d399; }
+  .step-dot.done { background: #059669; }
+  .frame-id { aspect-ratio: 1.586 / 1; }
+  .frame-face { aspect-ratio: 1 / 1; max-width: 420px; }
+  video { transform: scaleX(-1); }
+  .no-mirror { transform: none; }
+</style>
+</head>
+<body class="text-slate-100">
+
+<div id="app" class="min-h-screen flex flex-col">
+
+  <!-- Header / progress -->
+  <header class="px-6 pt-6 pb-4 flex items-center justify-between">
+    <div class="text-sm uppercase tracking-widest text-slate-400">Identity check</div>
+    <div class="flex items-center gap-2">
+      <span id="dot1" class="step-dot active"></span>
+      <span id="dot2" class="step-dot"></span>
+      <span id="dot3" class="step-dot"></span>
+      <span id="dot4" class="step-dot"></span>
+    </div>
+  </header>
+
+  <main class="flex-1 flex items-center justify-center px-6 pb-8">
+
+    <!-- ============ Step 1: Welcome ============ -->
+    <section id="screen-welcome" class="screen w-full max-w-2xl text-center space-y-8">
+      <h1 class="text-4xl sm:text-5xl font-semibold tracking-tight">Welcome</h1>
+      <p class="text-lg text-slate-300 leading-relaxed">
+        We'll quickly check your ID matches your face.<br>
+        It takes about 30 seconds.
+      </p>
+      <div class="bg-slate-900/60 border border-slate-800 rounded-2xl p-5 text-sm text-slate-400 text-left space-y-2">
+        <div>1. Hold your photo ID up to the camera</div>
+        <div>2. Look at the camera so we can match your face</div>
+        <div>3. Get an instant result</div>
+      </div>
+      <button data-go="id" class="w-full py-5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 active:bg-emerald-600 text-slate-950 text-xl font-semibold transition">
+        Start
+      </button>
+      <p class="text-xs text-slate-500">Images are processed and deleted immediately. We do not keep your ID.</p>
+    </section>
+
+    <!-- ============ Step 2: ID capture ============ -->
+    <section id="screen-id" class="screen w-full max-w-3xl hidden">
+      <div class="text-center mb-5">
+        <h2 class="text-3xl font-semibold">Show your ID</h2>
+        <p class="text-slate-400 mt-2">Hold it flat inside the box. Photo side facing the camera.</p>
+      </div>
+      <div class="relative bg-black rounded-2xl overflow-hidden border border-slate-800">
+        <video id="vidId" autoplay playsinline muted class="w-full h-[55vh] object-cover"></video>
+        <div class="absolute inset-0 flex items-center justify-center pointer-events-none">
+          <div class="frame-id w-[78%] border-2 border-emerald-400/80 rounded-xl shadow-[0_0_0_9999px_rgba(0,0,0,0.45)]"></div>
+        </div>
+        <div id="idCountdown" class="absolute inset-0 hidden items-center justify-center pointer-events-none">
+          <div class="text-9xl font-bold text-white drop-shadow-lg" id="idCountNum">3</div>
+        </div>
+      </div>
+      <div class="grid grid-cols-2 gap-3 mt-5">
+        <button data-go="welcome" class="py-4 rounded-2xl border border-slate-700 text-slate-300 text-lg active:bg-slate-800">Back</button>
+        <button id="idCaptureBtn" class="py-4 rounded-2xl bg-emerald-500 hover:bg-emerald-400 active:bg-emerald-600 text-slate-950 text-lg font-semibold">Capture ID</button>
+      </div>
+      <p id="idMsg" class="text-center text-sm text-slate-500 mt-3"></p>
+    </section>
+
+    <!-- ============ Step 3: Face capture ============ -->
+    <section id="screen-face" class="screen w-full max-w-3xl hidden">
+      <div class="text-center mb-5">
+        <h2 class="text-3xl font-semibold">Look at the camera</h2>
+        <p class="text-slate-400 mt-2">Center your face in the circle. Hold still for a moment.</p>
+      </div>
+      <div class="relative bg-black rounded-2xl overflow-hidden border border-slate-800 flex items-center justify-center" style="height:55vh">
+        <video id="vidFace" autoplay playsinline muted class="w-full h-full object-cover"></video>
+        <div class="absolute inset-0 flex items-center justify-center pointer-events-none">
+          <div class="frame-face w-[55%] aspect-square rounded-full border-2 border-emerald-400/80 shadow-[0_0_0_9999px_rgba(0,0,0,0.45)]"></div>
+        </div>
+        <div id="recDot" class="absolute top-4 left-4 hidden items-center gap-2 bg-rose-600/90 px-3 py-1 rounded-full text-xs font-semibold">
+          <span class="w-2 h-2 bg-white rounded-full animate-pulse"></span>REC
+        </div>
+        <div id="faceCountdown" class="absolute inset-0 hidden items-center justify-center pointer-events-none">
+          <div class="text-9xl font-bold text-white drop-shadow-lg" id="faceCountNum">3</div>
+        </div>
+      </div>
+      <div class="grid grid-cols-2 gap-3 mt-5">
+        <button data-go="id" class="py-4 rounded-2xl border border-slate-700 text-slate-300 text-lg active:bg-slate-800">Back</button>
+        <button id="faceCaptureBtn" class="py-4 rounded-2xl bg-emerald-500 hover:bg-emerald-400 active:bg-emerald-600 text-slate-950 text-lg font-semibold">Capture face</button>
+      </div>
+      <p id="faceMsg" class="text-center text-sm text-slate-500 mt-3"></p>
+    </section>
+
+    <!-- ============ Step 4: Verifying ============ -->
+    <section id="screen-busy" class="screen text-center hidden">
+      <div class="mx-auto w-16 h-16 rounded-full border-4 border-slate-700 border-t-emerald-400 animate-spin"></div>
+      <h2 class="text-2xl font-semibold mt-6">Verifying…</h2>
+      <p class="text-slate-400 mt-2">This usually takes 10–30 seconds.</p>
+    </section>
+
+    <!-- ============ Step 5: Result ============ -->
+    <section id="screen-result" class="screen w-full max-w-xl text-center hidden">
+      <div id="resultIcon" class="mx-auto w-24 h-24 rounded-full flex items-center justify-center text-5xl"></div>
+      <h2 id="resultTitle" class="text-4xl font-semibold mt-6"></h2>
+      <p id="resultSub" class="text-slate-300 mt-3 text-lg"></p>
+      <div id="resultDetails" class="mt-6 bg-slate-900/60 border border-slate-800 rounded-2xl p-4 text-sm text-slate-400 text-left space-y-1 hidden"></div>
+      <button id="doneBtn" class="mt-10 w-full py-5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 active:bg-emerald-600 text-slate-950 text-xl font-semibold">Done</button>
+    </section>
+
+    <!-- ============ Error ============ -->
+    <section id="screen-error" class="screen w-full max-w-xl text-center hidden">
+      <div class="mx-auto w-24 h-24 rounded-full bg-rose-500/15 border border-rose-800 flex items-center justify-center text-5xl">!</div>
+      <h2 class="text-3xl font-semibold mt-6">Something went wrong</h2>
+      <p id="errMsg" class="text-slate-400 mt-3"></p>
+      <button data-go="welcome" class="mt-10 w-full py-5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xl font-semibold">Start over</button>
+    </section>
+
+  </main>
+
+  <footer class="px-6 pb-5 text-center text-xs text-slate-600">
+    <span id="health">·</span>
+  </footer>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const screens = ['welcome','id','face','busy','result','error'];
+const dotMap = { welcome: 0, id: 1, face: 2, busy: 3, result: 3, error: 0 };
+
+const API_BASE = (() => {
+  const override = new URLSearchParams(location.search).get('api');
+  if (override) return override.replace(/\/$/, '');
+  const host = location.hostname || 'localhost';
+  return `${location.protocol === 'https:' ? 'https' : 'http'}://${host}:8000`;
+})();
+const api = path => API_BASE + path;
+
+// Optional kiosk overrides via URL params.
+const params = new URLSearchParams(location.search);
+const REQUIRE_LIVENESS = params.get('liveness') !== 'false';   // default: require liveness via short video
+const FACE_RECORD_MS = parseInt(params.get('record') || '2500', 10);
+const ID_AUTO_DELAY_MS = parseInt(params.get('idDelay') || '0', 10); // 0 = manual capture
+
+let stream = null;
+let idBlob = null, captureBlob = null;
+let captureMime = 'image/jpeg';
+let captureExt = 'jpg';
+
+function show(name) {
+  screens.forEach(s => $(`screen-${s}`).classList.toggle('hidden', s !== name));
+  // dots
+  const idx = dotMap[name] ?? 0;
+  [1,2,3,4].forEach(i => {
+    const el = $(`dot${i}`);
+    el.classList.remove('active','done');
+    if (i - 1 < idx) el.classList.add('done');
+    else if (i - 1 === idx) el.classList.add('active');
+  });
+}
+
+document.querySelectorAll('[data-go]').forEach(b => {
+  b.addEventListener('click', () => navigate(b.dataset.go));
+});
+
+async function ensureStream() {
+  if (stream) return stream;
+  stream = await navigator.mediaDevices.getUserMedia({
+    video: { facingMode: 'user', width: { ideal: 1920 }, height: { ideal: 1080 } },
+    audio: false,
+  });
+  return stream;
+}
+
+function attachStream(videoEl) {
+  if (stream) videoEl.srcObject = stream;
+}
+
+function stopStream() {
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  stream = null;
+}
+
+async function navigate(name) {
+  if (name === 'welcome') {
+    stopStream();
+    idBlob = null; captureBlob = null;
+    $('idMsg').textContent = '';
+    $('faceMsg').textContent = '';
+    show('welcome');
+    return;
+  }
+  if (name === 'id') {
+    show('id');
+    $('idCaptureBtn').disabled = false;
+    try {
+      await ensureStream();
+      attachStream($('vidId'));
+      if (ID_AUTO_DELAY_MS > 0) startIdAutoCountdown();
+    } catch (e) {
+      fail(`Camera access denied: ${e.message || e}`);
+    }
+    return;
+  }
+  if (name === 'face') {
+    show('face');
+    $('faceCaptureBtn').disabled = false;
+    $('faceMsg').textContent = '';
+    $('recDot').classList.add('hidden');
+    $('faceCountdown').classList.add('hidden');
+    try {
+      await ensureStream();
+      attachStream($('vidFace'));
+    } catch (e) {
+      fail(`Camera access denied: ${e.message || e}`);
+    }
+    return;
+  }
+  show(name);
+}
+
+// --- ID capture ---
+function grabFrame(videoEl, mirrored) {
+  return new Promise(resolve => {
+    const c = document.createElement('canvas');
+    c.width = videoEl.videoWidth || 1280;
+    c.height = videoEl.videoHeight || 720;
+    const ctx = c.getContext('2d');
+    if (mirrored) {
+      ctx.translate(c.width, 0);
+      ctx.scale(-1, 1);
+    }
+    ctx.drawImage(videoEl, 0, 0, c.width, c.height);
+    c.toBlob(b => resolve(b), 'image/jpeg', 0.92);
+  });
+}
+
+let idCountdownTimer = null;
+function startIdAutoCountdown() {
+  let n = Math.max(1, Math.round(ID_AUTO_DELAY_MS / 1000));
+  $('idCountdown').classList.remove('hidden');
+  $('idCountdown').classList.add('flex');
+  $('idCountNum').textContent = n;
+  idCountdownTimer = setInterval(() => {
+    n -= 1;
+    if (n <= 0) {
+      clearInterval(idCountdownTimer);
+      idCountdownTimer = null;
+      $('idCountdown').classList.add('hidden');
+      doIdCapture();
+    } else {
+      $('idCountNum').textContent = n;
+    }
+  }, 1000);
+}
+
+async function doIdCapture() {
+  $('idCaptureBtn').disabled = true;
+  $('idMsg').textContent = 'Captured. Loading next step…';
+  // ID is in front of front-cam — we do NOT mirror, we want the un-mirrored frame
+  // so text on the ID reads correctly to OCR. The video element is CSS-mirrored
+  // for the user's preview, but we draw raw video pixels (not mirrored).
+  idBlob = await grabFrame($('vidId'), false);
+  $('idCaptureBtn').disabled = false;
+  navigate('face');
+}
+
+$('idCaptureBtn').addEventListener('click', () => {
+  if (idCountdownTimer) { clearInterval(idCountdownTimer); idCountdownTimer = null; $('idCountdown').classList.add('hidden'); }
+  doIdCapture();
+});
+
+// --- Face capture ---
+async function doFaceCapture() {
+  $('faceCaptureBtn').disabled = true;
+
+  if (!REQUIRE_LIVENESS) {
+    $('faceMsg').textContent = 'Captured.';
+    captureBlob = await grabFrame($('vidFace'), false);
+    captureMime = 'image/jpeg';
+    captureExt = 'jpg';
+    submitVerification();
+    return;
+  }
+
+  // Short video for multi-frame liveness.
+  $('recDot').classList.remove('hidden');
+  $('recDot').classList.add('flex');
+  $('faceMsg').textContent = 'Hold still…';
+
+  // brief countdown so user is ready
+  $('faceCountdown').classList.remove('hidden');
+  $('faceCountdown').classList.add('flex');
+  for (let n = 3; n > 0; n--) {
+    $('faceCountNum').textContent = n;
+    await new Promise(r => setTimeout(r, 700));
+  }
+  $('faceCountdown').classList.add('hidden');
+
+  const mime = MediaRecorder.isTypeSupported('video/webm;codecs=vp9')
+    ? 'video/webm;codecs=vp9' : 'video/webm';
+  const chunks = [];
+  const rec = new MediaRecorder(stream, { mimeType: mime });
+  rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+  rec.onstop = () => {
+    captureBlob = new Blob(chunks, { type: 'video/webm' });
+    captureMime = 'video/webm';
+    captureExt = 'webm';
+    $('recDot').classList.add('hidden');
+    submitVerification();
+  };
+  rec.start();
+  setTimeout(() => { if (rec.state !== 'inactive') rec.stop(); }, FACE_RECORD_MS);
+}
+
+$('faceCaptureBtn').addEventListener('click', doFaceCapture);
+
+// --- Submit ---
+async function submitVerification() {
+  show('busy');
+  try {
+    const fd = new FormData();
+    fd.append('id_image', new File([idBlob], 'id.jpg', { type: 'image/jpeg' }));
+    fd.append('capture', new File([captureBlob], `capture.${captureExt}`, { type: captureMime }));
+    if (REQUIRE_LIVENESS && captureMime.startsWith('video/')) {
+      fd.append('require_liveness', 'true');
+    }
+    const r = await fetch(api('/verify'), { method: 'POST', body: fd });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.detail || ('HTTP ' + r.status));
+    stopStream();
+    showResult(j);
+  } catch (e) {
+    $('faceCaptureBtn').disabled = false;
+    $('idCaptureBtn').disabled = false;
+    fail(e.message || String(e));
+  }
+}
+
+function showResult(j) {
+  show('result');
+  const d = j.decision;
+  const icon = $('resultIcon');
+  const title = $('resultTitle');
+  const sub = $('resultSub');
+  const det = $('resultDetails');
+
+  icon.className = 'mx-auto w-24 h-24 rounded-full flex items-center justify-center text-5xl ';
+  if (d === 'APPROVE') {
+    icon.classList.add('bg-emerald-500/15','border','border-emerald-700','text-emerald-300');
+    icon.textContent = '✓';
+    title.textContent = 'Verified';
+    sub.textContent = 'Your ID matches. You can proceed.';
+  } else if (d === 'REJECT') {
+    icon.classList.add('bg-rose-500/15','border','border-rose-800','text-rose-300');
+    icon.textContent = '✕';
+    title.textContent = 'Not verified';
+    sub.textContent = 'Please ask a member of staff for help.';
+  } else {
+    icon.classList.add('bg-amber-500/15','border','border-amber-700','text-amber-300');
+    icon.textContent = '?';
+    title.textContent = 'Manual check needed';
+    sub.textContent = 'Please ask a member of staff to assist.';
+  }
+
+  if (j.reasons && j.reasons.length) {
+    det.classList.remove('hidden');
+    det.innerHTML = j.reasons.map(r => `<div>• ${escapeHtml(r)}</div>`).join('');
+  } else {
+    det.classList.add('hidden');
+  }
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+$('doneBtn').addEventListener('click', () => navigate('welcome'));
+
+function fail(msg) {
+  $('errMsg').textContent = msg;
+  stopStream();
+  show('error');
+}
+
+// --- Health (small footer status) ---
+fetch(api('/health')).then(r => r.json()).then(h => {
+  const ok = h.ollama_reachable && h.insightface_ready;
+  $('health').textContent = ok ? 'Service ready' : 'Service starting…';
+}).catch(() => { $('health').textContent = 'Service unreachable'; });
+
+// Prevent accidental scroll/zoom on tablets.
+document.addEventListener('gesturestart', e => e.preventDefault());
+document.addEventListener('touchmove', e => {
+  if (e.scale && e.scale !== 1) e.preventDefault();
+}, { passive: false });
+
+show('welcome');
+</script>
+</body>
+</html>
